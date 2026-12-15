@@ -15,18 +15,22 @@ if not api_key or not token or not chat_ids:
     print("ERROR CRÍTICO: Falta la API Key, el Token del Bot o los Chat IDs.")
     sys.exit(1)
 
+# Nombres de días en español para el pronóstico extendido
+DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
 try:
-    # 2. Consulta a WeatherAPI (pronóstico del día)
-    print("Consultando clima detallado para San Pedro...")
-    url_weather = f"http://api.weatherapi.com/v1/forecast.json?key={api_key}&q=San Pedro,Buenos Aires,Argentina&days=1&lang=es"
+    # 2. Consulta a WeatherAPI (hoy + próximos 2 días = days=3)
+    print("Consultando clima detallado y pronóstico extendido para San Pedro...")
+    url_weather = f"http://api.weatherapi.com/v1/forecast.json?key={api_key}&q=San Pedro,Buenos Aires,Argentina&days=3&lang=es"
     res = requests.get(url_weather, timeout=15)
     res.raise_for_status()
     data = res.json()
 
-    # Datos actuales y pronóstico
+    # Datos actuales y pronóstico de hoy
     curr = data['current']
-    day = data['forecast']['forecastday'][0]['day']
-    astro = data['forecast']['forecastday'][0]['astro']
+    forecast_days = data['forecast']['forecastday']
+    day = forecast_days[0]['day']
+    astro = forecast_days[0]['astro']
 
     temp = round(curr['temp_c'])
     st = round(curr['feelslike_c'])
@@ -43,6 +47,24 @@ try:
     sunrise = astro.get('sunrise', '')
     sunset = astro.get('sunset', '')
 
+    # Pronóstico próximos 2 días (índices 1 y 2)
+    pronostico_2d = "\n\n📅 *Próximos 2 días:*\n"
+    for fday in forecast_days[1:3]:
+        fecha_dt = datetime.strptime(fday['date'], "%Y-%m-%d")
+        nombre_dia = DIAS_SEMANA[fecha_dt.weekday()]
+        fecha_corta = fecha_dt.strftime("%d/%m")
+        
+        d_info = fday['day']
+        d_min = round(d_info['mintemp_c'])
+        d_max = round(d_info['maxtemp_c'])
+        d_cond = d_info['condition']['text'].strip().capitalize()
+        d_rain = d_info.get('daily_chance_of_rain', 0)
+        
+        pronostico_2d += (
+            f"• *{nombre_dia} {fecha_corta}:* {d_cond} | "
+            f"🌡️ {d_min}°/{d_max}°C | 🌧️ {d_rain}%\n"
+        )
+
     # 3. Armado del mensaje enriquecido
     mensaje = (
         f"🌤️ *Reporte Meteorológico — San Pedro*\n\n"
@@ -55,6 +77,7 @@ try:
         f"☀️ *Índice UV:* {uv}\n\n"
         f"🌅 *Salida del sol:* {sunrise}\n"
         f"🌇 *Puesta del sol:* {sunset}"
+        f"{pronostico_2d.rstrip()}"
     )
 
     # 4. Envío a Telegram
